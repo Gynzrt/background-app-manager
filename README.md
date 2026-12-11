@@ -31,6 +31,13 @@ When you run many bots, AI servers and automation scripts at once, it is easy to
   Stopping an app yourself never triggers it.
 - **Per-app share of the machine:** `CPU 1.6% · RAM 2.1% · GPU 2.2%`, plus "busy x%" when the GPU is computing.
   Works with NVIDIA, AMD and Intel GPUs (Windows performance counters).
+- **Overload alerts (read-only).** Set thresholds in Settings: machine RAM above 85 %, machine CPU above 90 % for
+  60 s, one app above 90 % **of one core** for 5 minutes (a script stuck in a loop), one app above N GB of RAM.
+  The app turns red and a banner lists what is over the limit. Alerts never stop or change anything — you decide.
+  Per-app CPU is measured per core because a stuck single-threaded script shows only ~5 % of a 20-thread machine.
+- **Open network ports per app:** `TCP 127.0.0.1:8000`, `UDP 0.0.0.0:5353`… Ports bound to `0.0.0.0` / `::` are
+  marked ⚠ because other machines on your network can reach them — handy when a local bot or AI server was meant to
+  be private. Read from `netstat -ano`; nothing is opened or closed.
 - **Three thermometer gauges** for the whole machine. After Stop/Start, a dashed line and a ▲/▼ delta show what changed.
 - **Settings in the page** — no JSON editing: rename an app, mark it *careful* (asks twice before stopping), hide it,
   choose which folders to scan, add an app that is not running yet, switch language (English / Tiếng Việt).

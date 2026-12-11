@@ -30,6 +30,13 @@ Chạy nhiều bot, server AI, script tự động cùng lúc thì rất dễ:
   Bạn tự bấm Đóng thì không bật lại.
 - **% sức máy theo từng ứng dụng:** `CPU 1,6% · RAM 2,1% · GPU 2,2%`, kèm "tính x%" khi card đang làm việc.
   Đo được card NVIDIA, AMD, Intel (bộ đếm hiệu năng của Windows).
+- **Cảnh báo quá tải (chỉ đọc số).** Đặt ngưỡng trong Cài đặt: RAM cả máy vượt 85 %, CPU cả máy vượt 90 % suốt
+  60 giây, một ứng dụng vượt 90 % **một nhân** suốt 5 phút (script bị treo vòng lặp), một ứng dụng dùng quá N GB RAM.
+  Ứng dụng chuyển màu đỏ và trên đầu trang có băng liệt kê cái gì đang vượt. Cảnh báo **không** tự đóng hay sửa gì —
+  bạn tự quyết. CPU từng ứng dụng tính theo một nhân vì script treo một luồng chỉ hiện ~5 % trên máy 20 luồng.
+- **Cổng mạng đang mở của từng ứng dụng:** `TCP 127.0.0.1:8000`, `UDP 0.0.0.0:5353`… Cổng nghe ở `0.0.0.0` / `::`
+  được đánh dấu ⚠ vì máy khác trong mạng LAN gọi vào được — tiện để phát hiện bot hay server AI tưởng chỉ chạy nội bộ
+  mà lại mở ra ngoài. Đọc từ `netstat -ano`, không mở hay đóng cổng nào.
 - **3 que đo kiểu nhiệt kế** cho cả máy. Bấm Đóng/Mở thì có vạch đứt ghi mức cũ và số tăng/giảm.
 - **Cài đặt ngay trên trang**, không phải sửa JSON: đổi tên, đánh dấu *cẩn thận* (hỏi kỹ trước khi đóng), ẩn ứng
   dụng, chọn thư mục quét, thêm ứng dụng chưa chạy, đổi ngôn ngữ (Tiếng Việt / English).

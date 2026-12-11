@@ -28,5 +28,13 @@
       "phan_mem_khac": true
     }
   ],
-  "an": []
+  "an": [],
+  "canh_bao": {
+    "ram_may": 85,
+    "cpu_may": 90,
+    "cpu_may_giay": 60,
+    "cpu_ung_dung": 90,
+    "cpu_ung_dung_phut": 5,
+    "ram_ung_dung_gb": 0
+  }
 }

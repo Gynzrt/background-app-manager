@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.0
+
+- **Overload alerts** (read-only): thresholds for machine RAM, machine CPU (sustained), per-app CPU in % of one core
+  (sustained, catches stuck scripts) and per-app RAM. Over-limit apps turn red and a banner lists every alert.
+  Thresholds are edited in Settings and saved in `cau_hinh.json` (`canh_bao`). Nothing is ever stopped automatically.
+- **Open ports per app**: TCP listening and UDP bound ports with address, e.g. `TCP 127.0.0.1:8000`. Ports reachable
+  from the network (`0.0.0.0`, `::`, LAN IP) are flagged. Parsing no longer depends on the localized word
+  "LISTENING", so it works on non-English Windows.
+- Details panel shows CPU as % of one core as well.
+- Self-test grows to 33 checks (netstat parser, real TCP/UDP ports, a CPU-stuck script raising an alert).
+
 ## 1.1.0
 
 - Settings inside the page: scanned folders, rename, mark as careful, hide/unhide, language. No JSON editing needed.
