@@ -162,6 +162,31 @@
   .trong-lon b { color:var(--chu); }
   .ghi-chu-an { font-size:12.5px; color:var(--mo); margin:-4px 0 10px; }
   .ghi-chu-an a { color:inherit; cursor:pointer; text-decoration:underline; }
+  /* ---- v1.2: canh bao qua tai + cong mang ---- */
+  .dong.qua-tai { background:#fff5f5; box-shadow:inset 0 0 0 2px #f3b4b6; }
+  .dong.qua-tai::before { background:var(--do) !important; }
+  .the-qua-tai { font-size:11.5px; font-weight:800; color:#fff; background:var(--do); border-radius:999px; padding:2px 9px;
+                 animation:nhap 1.6s ease-in-out infinite; }
+  @keyframes nhap { 50% { box-shadow:0 0 0 4px rgba(224,70,75,.25); } }
+  .the-sap-vuot { font-size:11px; font-weight:700; color:#9a5b00; background:#fff4dc; border:1px solid #f1d08b;
+                  border-radius:999px; padding:1px 8px; }
+  .cong-ds { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+  .cong-chip { font:600 11.5px Consolas, monospace; padding:2px 8px; border-radius:6px; background:#eef2f8; color:#334155;
+               border:1px solid #dbe2ec; }
+  .cong-chip.udp { background:#f3f0fb; border-color:#e2dbf3; }
+  .cong-chip.mang { background:#fff3e6; color:#9a4a00; border-color:#f5c58f; }
+  #bang-canh-bao { display:none; margin:14px 0 0; padding:10px 14px; border-radius:12px; background:#fde8e8;
+                   border:1px solid #f3b4b6; color:#8f1d22; font-size:13.5px; font-weight:600; }
+  #bang-canh-bao.hien { display:block; }
+  #bang-canh-bao ul { margin:4px 0 0 18px; padding:0; font-weight:500; }
+  .que.bao-dong .ten-que { color:#ff8a8a !important; }
+  .que.bao-dong .muc { background:linear-gradient(90deg,#dc2626,#ff9b9b 50%,#e23b3b) !important;
+                       box-shadow:0 0 18px rgba(239,68,68,.8) !important; }
+  .que.bao-dong .bau { background:radial-gradient(circle at 35% 30%, #ff9b9b, #dc2626 70%) !important;
+                       animation:nhay 1s infinite; }
+  .luoi-nguong { display:grid; grid-template-columns:1fr 1fr; gap:4px 16px; }
+  .luoi-nguong label { font-weight:500; }
+  .hop input[type=number] { width:100%; font:inherit; font-size:14px; padding:7px 10px; border:1px solid #d3d8e2; border-radius:9px; }
 </style>
 </head>
 <body>
@@ -172,6 +197,7 @@
       <button class="b-phu" id="b-cai-dat"></button>
     </div></div>
   <div class="chu-giai" id="chu-giai"></div>
+  <div id="bang-canh-bao"></div>
 </header>
 <main>
   <h2 id="h-chay"></h2>
@@ -207,7 +233,23 @@ let NN = localStorage.getItem("ngon_ngu") || ((navigator.language || "").toLower
 const t = (vi, en) => NN === "vi" ? vi : en;
 const LOCALE = () => NN === "vi" ? "vi-VN" : "en-US";
 
-let dangBan = false, du = null, may = null, menuMo = null;
+let dangBan = false, du = null, may = null, menuMo = null, nguongHienTai = null;
+async function taiNguong() {
+  try { nguongHienTai = (await (await fetch("/api/cau_hinh", {cache:"no-store"})).json()).nguong; } catch (e) {}
+}
+/* Bang canh bao tren dau trang: gom canh bao ca may + tung ung dung (chi bao, khong lam gi tien trinh) */
+function veCanhBao() {
+  const ds = [];
+  (may && may.canh_bao || []).forEach(c => ds.push(moTaCanhBao(c)));
+  (du && du.dang_chay || []).forEach(a => (a.canh_bao || []).forEach(c => ds.push(`<b>${esc(a.ten)}</b>: ${moTaCanhBao(c)}`)));
+  const b = $("#bang-canh-bao");
+  if (!b) return;
+  b.classList.toggle("hien", ds.length > 0);
+  b.innerHTML = ds.length ? `⚠ ${t("Vượt ngưỡng cảnh báo", "Over alert threshold")} (${ds.length})<ul>${ds.map(x => "<li>" + x + "</li>").join("")}</ul>` : "";
+  const ten = { ram_may: "#q-ram", cpu_may: "#q-cpu" };
+  Object.values(ten).forEach(id => $(id).classList.remove("bao-dong"));
+  (may && may.canh_bao || []).forEach(c => ten[c.loai] && $(ten[c.loai]).classList.add("bao-dong"));
+}
 const moXem = new Set();   // khoa cua cac dong dang mo phan "Xem" (giu qua moi lan ve lai)
 
 const so1 = x => { const s = (Math.round(x * 10) / 10).toFixed(1); return NN === "vi" ? s.replace(".", ",") : s; };
@@ -285,7 +327,7 @@ function phanXem(a, loai) {
       (loai.length > 1 ? t(", có dùng thêm ", ", also uses ") + loai.slice(1).map(k => k.toUpperCase()).join(", ") : "") + "."
     : t("Ứng dụng nhẹ: chưa thấy dùng đáng kể CPU, RAM hay GPU.", "Light app: no significant CPU, RAM or GPU use seen yet.");
   return `<div class="xem">
-    ${thanh("r-cpu", t("CPU đang dùng", "CPU now"), cpu == null ? t("đang đo…", "measuring…") : so1(cpu) + "%", (cpu || 0) * 4, d.cpu ? cn + so1(d.cpu) + "%" : "")}
+    ${thanh("r-cpu", t("CPU đang dùng", "CPU now"), cpu == null ? t("đang đo…", "measuring…") : so1(cpu) + "%" + (a.cpu_nhan != null ? ` <span style="font-weight:500;color:var(--mo)">= ${Math.round(a.cpu_nhan)}% ${t("một nhân", "of one core")}</span>` : ""), (cpu || 0) * 4, d.cpu ? cn + so1(d.cpu) + "%" : "")}
     ${thanh("r-ram", "RAM", gb(a.ram_mb), 100 * a.ram_mb / ramTongMb() * 4, d.ram ? cn + gb(d.ram) : "")}
     ${thanh("r-gpu", t("Bộ nhớ card (VRAM)", "Video memory (VRAM)"), gb(a.vram_mb || 0), 100 * (a.vram_mb || 0) / vramTongMb(), d.vram ? cn + gb(d.vram) : "")}
     ${thanh("r-gpu", t("GPU đang tính", "GPU busy"), so1(a.gpu_tai || 0) + "%", a.gpu_tai || 0, d.gpu ? cn + so1(d.gpu) + "%" : "")}
@@ -317,6 +359,34 @@ const banDo = new Map();   // id dong -> du lieu ung dung
 function theTuBat(a) {
   return a.tu_bat_lai ? `<span class="the-tu-bat" title="${t("Trang tự chạy lại ứng dụng này nếu nó bị sập", "Restarted automatically if it crashes")}">↻ ${t("tự bật lại", "auto-restart")}${a.so_lan_bat_lai ? " ×" + a.so_lan_bat_lai : ""}</span>` : "";
 }
+function phutGiay(g) {
+  g = Math.round(g || 0);
+  return g >= 60 ? Math.floor(g / 60) + t(" phút", " min") + (g % 60 ? " " + (g % 60) + t(" giây", " s") : "") : g + t(" giây", " s");
+}
+function moTaCanhBao(c) {
+  if (c.loai === "cpu") return t(`CPU ${Math.round(c.muc)}% một nhân suốt ${phutGiay(c.giay)}`, `CPU ${Math.round(c.muc)}% of one core for ${phutGiay(c.giay)}`);
+  if (c.loai === "ram") return t(`RAM ${so1(c.muc)} GB (ngưỡng ${c.nguong} GB)`, `RAM ${so1(c.muc)} GB (limit ${c.nguong} GB)`);
+  if (c.loai === "ram_may") return t(`RAM cả máy ${Math.round(c.muc)}% (ngưỡng ${c.nguong}%)`, `Machine RAM ${Math.round(c.muc)}% (limit ${c.nguong}%)`);
+  if (c.loai === "cpu_may") return t(`CPU cả máy ${Math.round(c.muc)}% suốt ${phutGiay(c.giay)}`, `Machine CPU ${Math.round(c.muc)}% for ${phutGiay(c.giay)}`);
+  return c.loai;
+}
+function theQuaTai(a) {
+  const ds = (a.canh_bao || []).map(c => `<span class="the-qua-tai" title="${t("Chỉ cảnh báo — trang không tự đóng ứng dụng", "Alert only — the app is not touched")}">⚠ ${moTaCanhBao(c)}</span>`);
+  if (!ds.length && a.vuot_cpu_giay > 0 && nguongHienTai)
+    ds.push(`<span class="the-sap-vuot">${t("CPU cao", "High CPU")} ${phutGiay(a.vuot_cpu_giay)} / ${nguongHienTai.cpu_ung_dung_phut} ${t("phút", "min")}</span>`);
+  return ds.join("");
+}
+function dsCong(a) {
+  if (!a.cong_ct || !a.cong_ct.length) return "";
+  return `<div class="cong-ds">` + a.cong_ct.map(c => {
+    const dc = c.dia_chi.includes(":") && !c.dia_chi.startsWith("[") ? "[" + c.dia_chi + "]" : c.dia_chi;
+    const mang = c.pham_vi === "mang";
+    const tieu = mang ? t("Máy khác trong mạng LAN/Internet gọi vào được cổng này. Nếu chỉ dùng trên máy này, cho ứng dụng nghe ở 127.0.0.1.",
+                          "Other machines on the network can reach this port. If it is only used locally, bind to 127.0.0.1.")
+                      : t("Chỉ máy này gọi được", "Reachable from this machine only");
+    return `<span class="cong-chip ${c.giao_thuc === "UDP" ? "udp" : ""} ${mang ? "mang" : ""}" title="${esc(tieu)} · PID ${c.pid}">${mang ? "⚠ " : ""}${c.giao_thuc} ${esc(dc)}:${c.cong}</span>`;
+  }).join("") + `</div>`;
+}
 const theCanThan = a => a.can_than ? `<span class="the-can-than">${t("cẩn thận", "careful")}</span>` : "";
 
 function dongChay(a, so, tong) {
@@ -324,18 +394,18 @@ function dongChay(a, so, tong) {
   banDo.set(id, {a, chay: true});
   const phu = [];
   if (a.script) phu.push(t("chạy ", "runs ") + "<b>" + esc(a.script) + "</b>");
-  if (a.cong.length) phu.push(t("cổng ", "port ") + "<b>" + a.cong.join(", ") + "</b>");
   phu.push("RAM " + gb(a.ram_mb));
   if (a.vram_mb) phu.push("VRAM <b>" + gb(a.vram_mb) + "</b>");
   phu.push(t("từ ", "since ") + gioTu(a.bat_dau));
   phu.push(a.so_tien_trinh + t(" tiến trình", " processes"));
   const mo = moXem.has(a.khoa);
-  return `<div class="dong ${loai.length ? "c-" + loai[0] : ""}" data-id="${esc(id)}">
+  const quaTai = (a.canh_bao || []).length ? " qua-tai" : "";
+  return `<div class="dong ${loai.length ? "c-" + loai[0] : ""}${quaTai}" data-id="${esc(id)}">
     <div class="hang">
       <div><div class="ten"><span class="cham chay"></span>${esc(a.ten)}${tong > 1 ? " (" + so + ")" : ""}
-        ${dongPhanTram(a, false)}${theCanThan(a)}${theTuBat(a)}</div>
+        ${dongPhanTram(a, false)}${theCanThan(a)}${theTuBat(a)}${theQuaTai(a)}</div>
         <div class="thu-muc" title="${esc(a.lenh)}">${esc(a.thu_muc)}</div>
-        <div class="phu">${phu.join(" · ")}</div></div>
+        <div class="phu">${phu.join(" · ")}</div>${dsCong(a)}</div>
       <div class="nut"><button class="b-xem${mo ? " dang-mo" : ""}" data-hanh="xem">${mo ? t("Ẩn", "Hide") : t("Xem", "Details")}</button>
         <button class="b-dong" data-hanh="dong">${t("Đóng", "Stop")}</button>
         <button class="b-mo" disabled>${t("Mở", "Start")}</button>
@@ -390,6 +460,7 @@ function trongChay() {
 
 function veDanhSach() {
   if (!du) return;
+  veCanhBao();
   if (location.search.includes("xem=1")) du.dang_chay.forEach(a => moXem.add(a.khoa));   // ?xem=1: mo het phan Xem
   banDo.clear();
   const cua = du.dang_chay.filter(a => a.loai === "cua_ban");
@@ -504,6 +575,20 @@ async function hopCaiDat() {
     <textarea id="o-goc" placeholder="${esc(c.mac_dinh.join("\n"))}">${esc(c.thu_muc_goc.join("\n"))}</textarea>
     <div class="goi-y-nho">${t("Bỏ trống = mặc định:", "Empty = default:")} ${c.mac_dinh.map(esc).join(" · ")}</div>
     <div class="chan" style="margin-top:8px"><button class="b-chinh" id="luu-goc">${t("Lưu thư mục", "Save folders")}</button></div>
+    <label>${t("Ngưỡng cảnh báo (chỉ đổi màu đỏ, không tự đóng ứng dụng)", "Alert thresholds (turns red only, never stops an app)")}</label>
+    <div class="luoi-nguong">
+      ${[["ram_may", t("RAM cả máy vượt (%)", "Machine RAM above (%)")],
+         ["cpu_may", t("CPU cả máy vượt (%)", "Machine CPU above (%)")],
+         ["cpu_may_giay", t("… liên tục (giây)", "… for (seconds)")],
+         ["cpu_ung_dung", t("CPU 1 ứng dụng vượt (% một nhân)", "App CPU above (% of one core)")],
+         ["cpu_ung_dung_phut", t("… liên tục (phút)", "… for (minutes)")],
+         ["ram_ung_dung_gb", t("RAM 1 ứng dụng vượt (GB, 0 = tắt)", "App RAM above (GB, 0 = off)")]]
+        .map(([k, nhan]) => `<div><label style="margin-top:6px">${nhan}</label><input type="number" step="any" data-nguong="${k}"
+            min="${c.gioi_han_nguong[k][0]}" max="${c.gioi_han_nguong[k][1]}" value="${c.nguong[k]}"></div>`).join("")}
+    </div>
+    <div class="goi-y-nho">${t(`Máy có ${c.so_nhan} luồng: 100% một nhân = ${so1(100 / c.so_nhan)}% cả máy. Script treo vòng lặp thường ăn ~100% một nhân.`,
+                               `This machine has ${c.so_nhan} threads: 100% of one core = ${so1(100 / c.so_nhan)}% of the machine. A script stuck in a loop usually uses ~100% of one core.`)}</div>
+    <div class="chan" style="margin-top:8px"><button class="b-chinh" id="luu-nguong">${t("Lưu ngưỡng", "Save thresholds")}</button></div>
     <label>${t("Tên riêng đã đặt", "Custom names")}</label>${ten}
     <label>${t("Ứng dụng đang ẩn", "Hidden apps")}</label>${an}
     <div class="goi-y-nho" style="margin-top:14px">${t(
@@ -512,6 +597,12 @@ async function hopCaiDat() {
     <div class="chan"><button class="b-phu" data-hanh="dong-hop">${t("Đóng", "Close")}</button></div>`);
   $("#o-nn").onchange = e => { NN = e.target.value; localStorage.setItem("ngon_ngu", NN); veKhung(); veDanhSach(); veMay(); hopCaiDat(); };
   $("#luu-goc").onclick = () => goi("/api/thu_muc_goc", {ds: $("#o-goc").value.split("\n")});
+  $("#luu-nguong").onclick = async () => {
+    const n = {};
+    $("#hop").querySelectorAll("[data-nguong]").forEach(o => n[o.dataset.nguong] = o.value);
+    await goi("/api/nguong", {nguong: n});
+    await taiNguong(); tai();
+  };
   $("#hop").querySelectorAll("[data-hien]").forEach(b => b.onclick = async () => { await goi("/api/an", {thu_muc: b.dataset.hien, an: false}); hopCaiDat(); });
   $("#hop").querySelectorAll("[data-bo-ten]").forEach(b => b.onclick = async () => { await goi("/api/dat_ten", {thu_muc: b.dataset.boTen, ten: ""}); hopCaiDat(); });
 }
@@ -549,6 +640,7 @@ function veMay() {
            conMoc && moc.vram_dung != null ? lechChu(may.vram_dung - moc.vram_dung, " GB", 0.2) : null,
            conMoc && moc.vram_dung != null ? 100 * moc.vram_dung / may.vram_tong : null);
   } else datQue("#q-gpu", null, t("không đọc được card", "no GPU data"), null, null);
+  veCanhBao();
 }
 async function taiMay() {
   try { may = await (await fetch("/api/may", {cache:"no-store"})).json(); veMay(); } catch (e) {}
@@ -602,6 +694,7 @@ if (location.hash === "#cai-dat") hopCaiDat(); else if (location.hash === "#them
 if (location.search.includes("ngon_ngu=")) { NN = new URLSearchParams(location.search).get("ngon_ngu") === "vi" ? "vi" : "en"; veKhung(); }
 tai();
 setInterval(tai, 4000);
+taiNguong();
 taiMay();
 setInterval(taiMay, 1000);
 </script>

@@ -5,7 +5,7 @@
 
 Tao thu muc tam chua 2 ung dung gia (1 chay binh thuong, 1 sap ngay), bat trang o cong rieng voi du lieu
 trong thu muc tam (bien QLCN_DU_LIEU), roi thu: bao mat, them, mo, log, khoi dong lai, dong, tu bat lai,
-an, doi ten, che do demo. In "TAT CA DAT" neu moi buoc dung.
+an, doi ten, che do demo, cong mang, canh bao qua tai. In "TAT CA DAT" neu moi buoc dung.
 """
 import json
 import os
@@ -84,10 +84,43 @@ def main():
     os.makedirs(du_lieu)
     with open(os.path.join(du_lieu, "cau_hinh.json"), "w", encoding="utf-8") as f:
         json.dump({"thu_muc_goc": [ud], "tu_tat_sau_giay": 0}, f)
+    os.makedirs(os.path.join(ud, "cong"))
+    with open(os.path.join(ud, "cong", "cong.py"), "w") as f:
+        f.write("import socket, time\n"
+                "t = socket.socket(); t.bind(('127.0.0.1', 0)); t.listen()\n"
+                "u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\n"
+                "for c in range(31337, 31437):\n"          # cong UDP thuong (cong tam >= 49152 bi trang bo qua)
+                "    try:\n        u.bind(('127.0.0.1', c)); break\n    except OSError:\n        pass\n"
+                "print('TCP', t.getsockname()[1], 'UDP', u.getsockname()[1], flush=True)\n"
+                "while True:\n    time.sleep(1)\n")
+    os.makedirs(os.path.join(ud, "treo"))
+    with open(os.path.join(ud, "treo", "treo.py"), "w") as f:
+        f.write("import time\nhet = time.time() + 60\nwhile time.time() < het:\n    pass\n")
     py = '"%s"' % sys.executable
     song = os.path.join(ud, "song")
     p = None
     try:
+        print("0. Doc netstat (khong can trang)")
+        os.environ["QLCN_DU_LIEU"] = du_lieu
+        sys.path.insert(0, GOC)
+        import may_chu
+        mau = """
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:3000           0.0.0.0:0              LISTENING       11
+  TCP    127.0.0.1:8000         0.0.0.0:0              ABHOREN         12
+  TCP    127.0.0.1:8000         127.0.0.1:50123        ESTABLISHED     12
+  TCP    [::]:3000              [::]:0                 LISTENING       11
+  TCP    [::1]:9000             [::]:0                 LISTENING       13
+  UDP    0.0.0.0:5353           *:*                                    11
+  UDP    0.0.0.0:61000          *:*                                    11
+  UDP    127.0.0.1:1900         *:*                                    14
+"""
+        kq = may_chu.phan_tich_netstat(mau)
+        kiem([(m["giao_thuc"], m["cong"], m["pham_vi"]) for m in kq[11]] ==
+             [("TCP", 3000, "mang"), ("TCP", 3000, "mang"), ("UDP", 5353, "mang")], "cong mo ra mang (0.0.0.0, [::]) + UDP, bo cong tam")
+        kiem([(m["cong"], m["pham_vi"]) for m in kq[12]] == [(8000, "may")], "khong doc chu LISTENING, bo ket noi dang mo")
+        kiem(kq[13][0]["pham_vi"] == "may" and kq[14][0]["giao_thuc"] == "UDP", "::1 va UDP 127.0.0.1 = chi may nay")
+
         print("1. Che do demo")
         p = bat_trang(du_lieu, "--demo")
         ma, ds = goi("/api/ds")
@@ -153,12 +186,35 @@ def main():
         kiem(tim(goi("/api/ds")[1]["da_tat"], "Ten moi") is not None, "hien lai")
         ma, k = goi("/api/thu_muc_goc", {"ds": [os.path.join(tam, "khong_co")]})
         kiem(k.get("ok") is False, "tu choi thu muc khong co that")
+
+        print("8. Cong mang cua tung ung dung")
+        goi("/api/them", {"ten": "Cong", "lenh": py + ' -u "%s"' % os.path.join(ud, "cong", "cong.py"), "cwd": os.path.join(ud, "cong")})
+        goi("/api/mo", {"khoa": tim(goi("/api/ds")[1]["da_tat"], "Cong")["khoa"]})
+        c = cho(lambda: (lambda x: x if x and len(x.get("cong_ct", [])) >= 2 else None)(tim(goi("/api/ds")[1]["dang_chay"], "Cong")))
+        kiem(c is not None and {m["giao_thuc"] for m in c["cong_ct"]} == {"TCP", "UDP"}
+             and all(m["dia_chi"] == "127.0.0.1" and m["pham_vi"] == "may" for m in c["cong_ct"]), "thay ca cong TCP va UDP + dia chi")
+        if c:
+            goi("/api/dong", {"pid": c["pid"]})
+
+        print("9. Canh bao qua tai (chi bao, khong dong ung dung)")
+        ma, k = goi("/api/nguong", {"nguong": {"cpu_ung_dung": 500}})
+        kiem(k.get("ok") is False, "tu choi nguong ngoai gioi han")
+        ma, k = goi("/api/nguong", {"nguong": {"cpu_ung_dung": 50, "cpu_ung_dung_phut": 0.1, "ram_may": 10}})
+        kiem(k.get("ok") and goi("/api/cau_hinh")[1]["nguong"]["cpu_ung_dung_phut"] == 0.1, "luu nguong")
+        kiem(cho(lambda: any(x["loai"] == "ram_may" for x in goi("/api/may")[1].get("canh_bao", [])), 5), "RAM ca may vuot nguong -> canh bao")
+        goi("/api/them", {"ten": "Treo", "lenh": py + ' "%s"' % os.path.join(ud, "treo", "treo.py"), "cwd": os.path.join(ud, "treo")})
+        goi("/api/mo", {"khoa": tim(goi("/api/ds")[1]["da_tat"], "Treo")["khoa"]})
+        tr = cho(lambda: (lambda x: x if x and x.get("canh_bao") else None)(tim(goi("/api/ds")[1]["dang_chay"], "Treo")), 30)
+        kiem(tr is not None and tr["canh_bao"][0]["loai"] == "cpu" and tr["cpu_nhan"] >= 50, "script treo CPU -> canh bao do")
+        kiem(tr is not None and tim(goi("/api/ds")[1]["dang_chay"], "Treo") is not None, "canh bao khong dong ung dung")
+        if tr:
+            goi("/api/dong", {"pid": tr["pid"]})
     finally:
         if p:
             p.kill()
         subprocess.run(["taskkill", "/F", "/FI", "WINDOWTITLE eq qlcn_thu*"], capture_output=True)
         # giet ung dung gia con sot
-        for ten in ("song.py",):
+        for ten in ("song.py", "cong.py", "treo.py"):
             subprocess.run(["powershell", "-NoProfile", "-c",
                             "Get-CimInstance Win32_Process | ? CommandLine -like '*%s*%s*' | %% { Stop-Process -Id $_.ProcessId -Force }"
                             % (os.path.basename(tam), ten)], capture_output=True)

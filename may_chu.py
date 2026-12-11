@@ -11,7 +11,7 @@ Chay:  python may_chu.py            -> mo http://127.0.0.1:3099
 Chi dung thu vien chuan cua Python 3.8+ 64-bit (ctypes goi Win32). Khong can cai them gi.
 Cau hinh: bam nut "Cai dat" tren trang, hoac chep cau_hinh.vi_du.json thanh cau_hinh.json roi sua.
 """
-__version__ = "1.1.0"
+__version__ = "1.2.0"
 import ctypes
 import ctypes.wintypes as wt
 import json
@@ -194,20 +194,46 @@ def chi_tiet(pid):
     return ct
 
 
-def cong_dang_nghe():
+def pham_vi_dia_chi(ip):
+    """'may' = chi may nay goi duoc (127.x, ::1); 'mang' = may khac trong mang LAN/Internet cung goi duoc."""
+    ip = ip.strip("[]").lower()
+    if ip.startswith("127.") or ip in ("::1", "localhost"):
+        return "may"
+    return "mang"
+
+
+def phan_tich_netstat(out):
+    """Doc 'netstat -ano' -> {pid: [{"giao_thuc","dia_chi","cong","pham_vi"}]} cho cong dang NGHE (TCP) / dang GIU (UDP).
+    Khong dua vao chu LISTENING (Windows ngon ngu khac dich chu nay): TCP dang nghe co dia chi ben kia la x:0."""
     ra = {}
-    try:
-        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True,
-                             creationflags=NO_WINDOW, timeout=10).stdout
-    except Exception:
-        return ra
     for d in out.splitlines():
         p = d.split()
-        if len(p) >= 5 and p[3] == "LISTENING":
-            cong = int(p[1].rsplit(":", 1)[1])
-            if cong < 49152:
-                ra.setdefault(int(p[4]), set()).add(cong)
+        if len(p) < 4 or p[0].upper() not in ("TCP", "UDP"):
+            continue
+        giao_thuc = p[0].upper()
+        try:
+            dia_chi, cong = p[1].rsplit(":", 1)
+            cong, pid = int(cong), int(p[-1])
+        except ValueError:
+            continue
+        if giao_thuc == "TCP":
+            if len(p) < 5 or not p[2].endswith(":0"):
+                continue   # ket noi dang mo toi noi khac, khong phai cong dang nghe
+        elif cong >= 49152:
+            continue       # UDP cong tam (hoi DNS...) - nhieu va khong co y nghia
+        muc = {"giao_thuc": giao_thuc, "dia_chi": dia_chi, "cong": cong, "pham_vi": pham_vi_dia_chi(dia_chi)}
+        if muc not in ra.setdefault(pid, []):
+            ra[pid].append(muc)
     return ra
+
+
+def cong_dang_nghe():
+    try:
+        out = subprocess.run(["netstat", "-ano"], capture_output=True, text=True,
+                             creationflags=NO_WINDOW, timeout=10).stdout
+    except Exception:
+        return {}
+    return phan_tich_netstat(out)
 
 
 # ---------------------------------------------------------------- Phan loai
@@ -418,7 +444,10 @@ def quet():
             script = m.group(1)
         elif "-m " in chinh["lenh"]:
             script = "-m " + chinh["lenh"].split("-m ", 1)[1].split()[0]
-        cac_cong = sorted({c for x in thanh_vien for c in cong.get(x, ())})
+        # cong mang tung tien trinh dang giu (chi doc): TCP dang nghe + UDP, kem dia chi va pham vi
+        cong_ct = sorted((dict(m, pid=x) for x in thanh_vien for m in cong.get(x, ())),
+                         key=lambda m: (m["giao_thuc"], m["cong"], m["dia_chi"]))
+        cac_cong = sorted({m["cong"] for m in cong_ct})
         # cach mo lai: goc la console tran -> mo lai lenh cua tien trinh chinh trong cua so moi
         mo_lai = goc_p if not la_console_tran(goc_p) else chinh
         env_rieng = {k: v for k, v in mo_lai["env"].items()
@@ -433,7 +462,7 @@ def quet():
             "khoa": khoa_mo_lai(mo_lai["lenh"], mo_lai["cwd"], env_rieng),
             "ten": ten, "can_than": can_than, "loai": loai,
             "thu_muc": thu_muc, "script": script, "pid": g, "so_tien_trinh": len(tv),
-            "cong": cac_cong, "ram_mb": round(sum(x["ram"] for x in tv) / 2**20),
+            "cong": cac_cong, "cong_ct": cong_ct, "ram_mb": round(sum(x["ram"] for x in tv) / 2**20),
             "vram_mb": round(sum(gpu_pid.get(x, {}).get("vram", 0) for x in thanh_vien) / 2**20),
             "gpu_tai": round(sum(gpu_pid.get(x, {}).get("tai", 0) for x in thanh_vien), 1),
             "cpu_pt": cpu_nhom(tv, luc_quet),
@@ -497,6 +526,71 @@ def ten_dat_rieng(thu_muc):
     return None
 
 
+# ---------------------------------------------------------------- Canh bao qua tai (chi doc, khong lam gi tien trinh)
+NGUONG_MAC_DINH = {
+    "ram_may": 85,            # % RAM ca may
+    "cpu_may": 90,            # % CPU ca may ...
+    "cpu_may_giay": 60,       # ... lien tuc bao nhieu giay
+    "cpu_ung_dung": 90,       # % MOT NHAN ma 1 ung dung dung (script treo vong lap = ~100% mot nhan) ...
+    "cpu_ung_dung_phut": 5,   # ... lien tuc bao nhieu phut
+    "ram_ung_dung_gb": 0,     # RAM 1 ung dung vuot bao nhieu GB (0 = tat)
+}
+GIOI_HAN_NGUONG = {"ram_may": (10, 100), "cpu_may": (10, 100), "cpu_may_giay": (1, 3600),
+                   "cpu_ung_dung": (5, 100), "cpu_ung_dung_phut": (0.05, 240), "ram_ung_dung_gb": (0, 1024)}
+
+
+def nguong():
+    n = dict(NGUONG_MAC_DINH)
+    for k, v in (CAU_HINH.get("canh_bao") or {}).items():
+        if k in n and isinstance(v, (int, float)):
+            n[k] = v
+    return n
+
+
+_qua_tai = {}   # khoa -> [luc bat dau vuot nguong CPU, luc thay gan nhat]
+
+
+def danh_gia_ung_dung(a, luc=None):
+    """Gan a["cpu_nhan"] (% mot nhan) va a["canh_bao"] (danh sach) cho 1 ung dung dang chay."""
+    luc = luc or time.time()
+    n = nguong()
+    a["canh_bao"] = []
+    a["cpu_nhan"] = None if a.get("cpu_pt") is None else round(a["cpu_pt"] * SO_LUONG, 1)
+    a["vuot_cpu_giay"] = 0
+    if a["cpu_nhan"] is not None and a["cpu_nhan"] >= n["cpu_ung_dung"]:
+        cu = _qua_tai.get(a["khoa"])
+        bat_dau = cu[0] if cu and luc - cu[1] < 30 else luc   # mat dau hon 30 giay thi tinh lai tu dau
+        _qua_tai[a["khoa"]] = [bat_dau, luc]
+        a["vuot_cpu_giay"] = round(luc - bat_dau)
+        if luc - bat_dau >= n["cpu_ung_dung_phut"] * 60:
+            a["canh_bao"].append({"loai": "cpu", "muc": a["cpu_nhan"], "nguong": n["cpu_ung_dung"],
+                                  "giay": round(luc - bat_dau)})
+    elif a.get("cpu_pt") is not None:
+        _qua_tai.pop(a["khoa"], None)
+    if n["ram_ung_dung_gb"] and a.get("ram_mb", 0) >= n["ram_ung_dung_gb"] * 1024:
+        a["canh_bao"].append({"loai": "ram", "muc": round(a["ram_mb"] / 1024, 2), "nguong": n["ram_ung_dung_gb"]})
+    return a
+
+
+def dat_nguong(gia_tri):
+    moi = {}
+    for k, (thap, cao) in GIOI_HAN_NGUONG.items():
+        if k not in (gia_tri or {}):
+            continue
+        try:
+            v = float(gia_tri[k])
+        except (TypeError, ValueError):
+            return False, tb("Giá trị không hợp lệ: " + k, "Invalid value: " + k)
+        if not thap <= v <= cao:
+            return False, tb("%s phải từ %g đến %g." % (k, thap, cao), "%s must be between %g and %g." % (k, thap, cao))
+        moi[k] = int(v) if v == int(v) else v
+
+    def ham(d):
+        d["canh_bao"] = dict(d.get("canh_bao") or {}, **moi)
+    sua_cau_hinh(ham)
+    return True, tb("Đã lưu ngưỡng cảnh báo.", "Alert thresholds saved.")
+
+
 def khop_khoa(dang_chay, da_thay):
     """Khoa lech chut (vd. trinh chay venv bao thu muc lam viec khac) -> nhan lai theo dong lenh,
     chi khi co DUY NHAT mot ban ghi cung lenh va ban ghi do chua ung voi ung dung nao dang chay."""
@@ -524,6 +618,9 @@ def trang_thai():
     with khoa_luu:
         da_thay = doc_da_thay()
         khop_khoa(dang_chay, da_thay)
+        luc = time.time()
+        for a in dang_chay:
+            danh_gia_ung_dung(a, luc)
         for a in dang_chay:
             # muc CAO NHAT tung thay (giu qua cac lan bat/tat): ung dung dang nghi van biet no chay bang gi
             cu = da_thay.get(a["khoa"]) or {}
@@ -935,6 +1032,7 @@ def _do_suc_may():
     """Luong nen: moi giay do CPU (GetSystemTimes), RAM (GlobalMemoryStatusEx), GPU (NVML trong driver NVIDIA)."""
     truoc = None
     pdh_q = None
+    cpu_cao_tu = None
     while True:
         idle, ker, usr = wt.FILETIME(), wt.FILETIME(), wt.FILETIME()
         k32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(ker), ctypes.byref(usr))
@@ -965,6 +1063,20 @@ def _do_suc_may():
         # Card khong phai NVIDIA (AMD, Intel): lay so cua ca may tu bo dem Windows
         if "vram_tong" not in kq and gpu_may.get("vram_tong"):
             kq.update(gpu_may)
+        # Canh bao ca may: RAM vuot nguong ngay; CPU vuot nguong lien tuc N giay
+        n = nguong()
+        canh = []
+        ram_pt = 100 * kq["ram_dung"] / kq["ram_tong"] if kq["ram_tong"] else 0
+        if ram_pt >= n["ram_may"]:
+            canh.append({"loai": "ram_may", "muc": round(ram_pt, 1), "nguong": n["ram_may"]})
+        if cpu is not None and cpu >= n["cpu_may"]:
+            cpu_cao_tu = cpu_cao_tu or kq["luc"]
+            if kq["luc"] - cpu_cao_tu >= n["cpu_may_giay"]:
+                canh.append({"loai": "cpu_may", "muc": round(cpu, 1), "nguong": n["cpu_may"],
+                             "giay": round(kq["luc"] - cpu_cao_tu)})
+        elif cpu is not None:
+            cpu_cao_tu = None
+        kq["canh_bao"] = canh
         suc_may.clear()
         suc_may.update(kq)
         time.sleep(1)
@@ -977,26 +1089,36 @@ def du_lieu_demo():
     song = lambda chu_ky, lech=0: (math.sin(t / chu_ky + lech) + 1) / 2
     gio = t - 3 * 3600
 
-    def ud(ten, thu_muc, script, cong, cpu, ram, vram=0, gpu=0, so=2, can_than=False, loai="cua_ban"):
-        return {"khoa": ten + thu_muc, "ten": ten, "can_than": can_than, "loai": loai, "thu_muc": thu_muc,
-                "script": script, "pid": abs(hash(thu_muc)) % 60000, "so_tien_trinh": so, "cong": cong,
-                "ram_mb": ram, "vram_mb": vram, "gpu_tai": gpu, "cpu_pt": cpu, "bat_dau": gio,
-                "lenh": "python " + script, "cwd": thu_muc,
+    def ud(ten, thu_muc, script, cong, cpu, ram, vram=0, gpu=0, so=2, can_than=False, loai="cua_ban", mang=(), udp=()):
+        pid = abs(hash(thu_muc + str(cong))) % 60000
+        ct = ([{"giao_thuc": "TCP", "dia_chi": "0.0.0.0" if c in mang else "127.0.0.1", "cong": c,
+                "pham_vi": "mang" if c in mang else "may", "pid": pid} for c in cong] +
+              [{"giao_thuc": "UDP", "dia_chi": "0.0.0.0", "cong": c, "pham_vi": "mang", "pid": pid} for c in udp])
+        return {"khoa": ten + thu_muc + str(cong), "ten": ten, "can_than": can_than, "loai": loai, "thu_muc": thu_muc,
+                "script": script, "pid": pid, "so_tien_trinh": so, "cong": sorted(set(cong) | set(udp)), "cong_ct": ct,
+                "ram_mb": ram, "vram_mb": vram, "gpu_tai": gpu, "cpu_pt": cpu, "cpu_nhan": round(cpu * 16, 1),
+                "bat_dau": gio, "lenh": "python " + script, "cwd": thu_muc, "canh_bao": [], "vuot_cpu_giay": 0,
                 "dinh": {"cpu": cpu * 1.6, "ram": ram * 1.1, "vram": vram, "gpu": gpu * 2}}
+    treo = ud("Web scraper", r"D:\bots\scraper", "scrape.py", [], 6.2, 410, 0, 0, 1)
+    treo["canh_bao"] = [{"loai": "cpu", "muc": 99.2, "nguong": 90, "giay": 7 * 60 + 12}]
+    treo["vuot_cpu_giay"], treo["cpu_nhan"] = 7 * 60 + 12, 99.2
     chay = [
         ud("TTS server", r"D:\ai\tts-server", "-m apps.server", [8000], round(2 + 6 * song(3), 1), 2480, 3150, round(30 * song(2), 1)),
         ud("TTS server", r"D:\ai\tts-server", "-m apps.server", [8001], round(1 + 3 * song(4), 1), 2390, 3080, round(12 * song(3), 1)),
         ud("Chat bot", r"D:\bots\chat-bot", "bot.py", [], round(1.2 + song(5), 1), 1350, 270, 0.2, 6, True),
+        treo,
         ud("Video downloader", r"D:\tools\video-dl", "app.py", [5000], 0.0, 39, 0, 0, 1),
-        ud("Web dashboard", r"E:\projects\dashboard", "server.js", [3000], 0.4, 180, 0, 0, 3),
+        ud("Web dashboard", r"E:\projects\dashboard", "server.js", [3000], 0.4, 180, 0, 0, 3, mang=(3000,), udp=(5353,)),
         ud("Mic lock", r"D:\tools\mic-lock", "mic_lock.py", [], 0.0, 23, 0, 0, 2),
     ]
     tat = [dict(ud("Image upscaler", r"E:\ai\upscaler", "upscale.py", [7860], 0, 3900, 5200, 85), lan_cuoi=t - 5400),
            dict(ud("Backup job", r"D:\tools\backup", "backup.bat", [], 0, 60), lan_cuoi=t - 86400)]
     for a in tat:
         a.pop("pid")
-    may = {"cpu": 18 + 14 * song(3), "ram_dung": 33 + 3 * song(6), "ram_tong": 64.0, "gpu_tai": round(40 * song(2)),
-           "vram_dung": 6.4 + song(5), "vram_tong": 12.0, "luc": t}
+    ram_dung = 55.5 + song(6)
+    may = {"cpu": 18 + 14 * song(3), "ram_dung": ram_dung, "ram_tong": 64.0, "gpu_tai": round(40 * song(2)),
+           "vram_dung": 6.4 + song(5), "vram_tong": 12.0, "luc": t,
+           "canh_bao": [{"loai": "ram_may", "muc": round(100 * ram_dung / 64, 1), "nguong": 85}]}
     return {"dang_chay": chay, "da_tat": tat, "luc": t}, may
 
 
@@ -1038,6 +1160,7 @@ class XuLy(BaseHTTPRequestHandler):
                 "mac_dinh": ["D:\\ E:\\ … (mọi ổ trừ C:)", _NHA + "\\…  (trừ AppData)"],
                 "ten_ung_dung": [x for x in CAU_HINH.get("ten_ung_dung", []) if x.get("thu_muc")],
                 "an": CAU_HINH.get("an", []), "cong": CONG, "tu_tat_sau_giay": TU_TAT_SAU,
+                "nguong": nguong(), "gioi_han_nguong": GIOI_HAN_NGUONG, "so_nhan": SO_LUONG,
                 "phien_ban": __version__}, ensure_ascii=False))
         if duong == "/api/log":
             from urllib.parse import parse_qs, urlsplit
@@ -1083,6 +1206,8 @@ class XuLy(BaseHTTPRequestHandler):
                 ok, thong_bao = dat_an(d.get("thu_muc"), bool(d.get("an")))
             elif p == "/api/tu_bat_lai":
                 ok, thong_bao = dat_tu_bat_lai(d.get("khoa", ""), bool(d.get("bat")))
+            elif p == "/api/nguong":
+                ok, thong_bao = dat_nguong(d.get("nguong"))
             elif p == "/api/thu_muc_goc":
                 ok, thong_bao = dat_thu_muc_goc(d.get("ds") or [])
             elif p == "/api/mo_thu_muc":
