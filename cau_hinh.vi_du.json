@@ -1,0 +1,32 @@
+{
+  "_ghi_chu": "Thuong khong can sua tay: bam Cai dat tren trang. / Usually edited from the Settings dialog.",
+  "cong": 3099,
+  "tu_tat_sau_giay": 600,
+  "thu_muc_goc": [
+    "D:\\",
+    "E:\\",
+    "C:\\Users\\ten-ban\\projects"
+  ],
+  "ten_ung_dung": [
+    {
+      "mau": "tts-server|openai_speech",
+      "ten": "TTS server"
+    },
+    {
+      "mau": "\\\\bots\\\\",
+      "ten": "Chat bot",
+      "can_than": true
+    },
+    {
+      "mau": "MyTool\\.exe",
+      "ten": "My Tool",
+      "exe_cua_ban": true
+    },
+    {
+      "mau": "SomeVendorApp",
+      "ten": "Vendor App",
+      "phan_mem_khac": true
+    }
+  ],
+  "an": []
+}

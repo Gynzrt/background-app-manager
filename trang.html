@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Ứng dụng chạy ngầm</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --nen:#f2f4f8; --the:#fff; --chu:#1b2132; --mo:#6b7385; --vien:#e4e7ee;
+    --do:#e0464b; --xanh:#16a34a; --vang:#c27c0e;
+    /* 3 mau cua 3 que, dung chung cho nhan tung ung dung */
+    --cpu:#3b82f6; --cpu2:#7cb3ff; --cpu-nhat:#e8f1ff;
+    --ram:#a855f7; --ram2:#d4a5ff; --ram-nhat:#f4ebff;
+    --gpu:#10b981; --gpu2:#6ee7b7; --gpu-nhat:#e3f8ef;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 "Segoe UI", system-ui, sans-serif; background:var(--nen); color:var(--chu); }
+  header, main { margin-right:270px; }
+  header { padding:22px 28px 4px; }
+  .dau-trang { display:flex; align-items:center; gap:14px; flex-wrap:wrap; }
+  h1 { font-size:23px; margin:0; letter-spacing:-.01em; }
+  .gio { color:var(--mo); font-size:13px; }
+  .chu-giai { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; font-size:12.5px; color:var(--mo); align-items:center; }
+  main { padding:4px 28px 50px; max-width:1180px; }
+  h2 { font-size:13.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--mo); margin:24px 0 10px; font-weight:700; }
+
+  .nhom { background:var(--the); border:1px solid var(--vien); border-radius:14px; margin-bottom:12px;
+          box-shadow:0 1px 2px rgba(20,30,60,.04); }
+  .nhom-dau { border-radius:14px 14px 0 0; padding:9px 16px; font-weight:700; background:#fafbfd; border-bottom:1px solid var(--vien);
+              display:flex; gap:10px; align-items:center; font-size:14px; }
+  .canh-bao { color:var(--vang); font-weight:600; font-size:12.5px; }
+  .dong { position:relative; padding:12px 16px 12px 20px; border-top:1px solid var(--vien); }
+  .nhom > .dong:first-child, .nhom-dau + .dong { border-top:none; }
+  .dong::before { content:""; position:absolute; left:0; top:10px; bottom:10px; width:4px; border-radius:0 4px 4px 0;
+                  background:#cfd4de; }
+  .dong.c-cpu::before { background:var(--cpu); } .dong.c-ram::before { background:var(--ram); }
+  .dong.c-gpu::before { background:var(--gpu); }
+  .hang { display:grid; grid-template-columns:1fr auto; gap:14px; align-items:center; }
+  .ten { font-weight:700; font-size:15.5px; display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+  .thu-muc { font-family:Consolas, monospace; font-size:13px; color:#3d4558; word-break:break-all; margin-top:1px; }
+  .phu { color:var(--mo); font-size:12.5px; margin-top:3px; }
+  .phu b { color:var(--chu); font-weight:600; }
+
+  /* nhan loai: CPU / RAM / GPU */
+  .nhan { display:inline-flex; align-items:center; gap:4px; font-size:11.5px; font-weight:700; letter-spacing:.03em;
+          padding:2px 8px; border-radius:999px; line-height:1.5; }
+  .nhan i { width:7px; height:7px; border-radius:50%; display:inline-block; }
+  .n-cpu { background:var(--cpu-nhat); color:#1d5fd1; } .n-cpu i { background:var(--cpu); }
+  .n-ram { background:var(--ram-nhat); color:#7e2fd0; } .n-ram i { background:var(--ram); }
+  .n-gpu { background:var(--gpu-nhat); color:#047857; } .n-gpu i { background:var(--gpu); }
+  .n-nhe { background:#eef0f4; color:#7a8294; }
+  .ba-so { display:inline-flex; gap:5px; align-items:center; flex-wrap:wrap; font-variant-numeric:tabular-nums; }
+  .cao-nhat { font-size:11.5px; color:var(--mo); font-weight:500; }
+  .da-tat .nhan { opacity:.75; }
+  .n-chinh { box-shadow:inset 0 0 0 1.5px currentColor; }
+  .the-can-than { font-size:11px; font-weight:700; color:var(--vang); border:1px solid #e8c98f; background:#fff8ea;
+                  border-radius:999px; padding:1px 8px; }
+
+  .nut { display:flex; gap:6px; align-items:center; }
+  button { font:inherit; font-size:13.5px; font-weight:600; border-radius:9px; border:1px solid transparent;
+           padding:6px 15px; cursor:pointer; min-width:62px; transition:filter .15s, transform .05s; }
+  button:hover:not(:disabled) { filter:brightness(1.07); }
+  button:active:not(:disabled) { transform:translateY(1px); }
+  button:disabled { opacity:.25; cursor:default; }
+  .b-dong { background:var(--do); color:#fff; }
+  .b-mo { background:var(--xanh); color:#fff; }
+  .b-xem { background:#fff; color:#3d4558; border-color:#d3d8e2; }
+  .b-xem.dang-mo { background:#1b2132; color:#fff; border-color:#1b2132; }
+  .b-quen { background:transparent; color:var(--mo); border-color:var(--vien); min-width:0; padding:6px 10px; }
+  .da-tat .ten, .da-tat .thu-muc { color:var(--mo); }
+  .cham { display:inline-block; width:9px; height:9px; border-radius:50%; }
+  .cham.chay { background:var(--xanh); box-shadow:0 0 0 3px #dcfce7; } .cham.tat { background:#c4c8cf; }
+  .trong { color:var(--mo); padding:14px 16px; }
+  details summary { cursor:pointer; color:var(--mo); font-size:14px; margin:24px 0 10px; }
+
+  /* phan "Xem": 4 thanh ngang nho cung mau 3 que */
+  .xem { margin-top:10px; padding:12px 14px; background:#f7f8fb; border:1px solid var(--vien); border-radius:10px;
+         display:grid; grid-template-columns:repeat(4, 1fr); gap:10px 18px; }
+  .chi-so .nhan-so { display:flex; justify-content:space-between; font-size:12px; color:var(--mo); margin-bottom:4px; }
+  .chi-so .nhan-so b { color:var(--chu); font-size:13px; }
+  .ray { height:8px; border-radius:99px; background:#e6e9f0; overflow:hidden; }
+  .ray > div { height:100%; border-radius:99px; transition:width .6s ease; min-width:2px; }
+  .r-cpu > div { background:linear-gradient(90deg,var(--cpu),var(--cpu2)); }
+  .r-ram > div { background:linear-gradient(90deg,var(--ram),var(--ram2)); }
+  .r-gpu > div { background:linear-gradient(90deg,var(--gpu),var(--gpu2)); }
+  .chi-so .dinh { font-size:11px; color:var(--mo); margin-top:3px; }
+  .xem .ket-luan { grid-column:1 / -1; font-size:12.5px; color:#3d4558; border-top:1px dashed var(--vien); padding-top:8px; }
+
+  #tb { position:fixed; left:20px; bottom:20px; background:#1b2132; color:#fff; padding:10px 16px;
+        border-radius:10px; opacity:0; transition:opacity .2s; max-width:420px; z-index:5; box-shadow:0 6px 24px rgba(0,0,0,.2); }
+  #tb.hien { opacity:1; }
+
+  /* ---- cot phai: 3 que nhiet ke ---- */
+  #do { position:fixed; top:0; right:0; bottom:0; width:260px; padding:20px 14px 16px; display:flex; flex-direction:column;
+        background:radial-gradient(120% 60% at 50% 0%, #232b45 0%, #141a2c 60%, #10141f 100%); color:#e8ecf5;
+        box-shadow:-4px 0 24px rgba(10,15,30,.18); }
+  #do h3 { margin:0; font-size:13px; text-transform:uppercase; letter-spacing:.14em; color:#aab3c8; text-align:center; }
+  #do .goi-y { font-size:11.5px; color:#8f99b0; text-align:center; min-height:32px; margin:6px 4px 10px; line-height:1.35; }
+  .ba-que { flex:1; display:flex; justify-content:space-around; min-height:0; }
+  .que { display:flex; flex-direction:column; align-items:center; width:74px; min-height:0; }
+  .que .ten-que { font-weight:800; font-size:14px; letter-spacing:.08em; margin-bottom:2px; }
+  #q-cpu .ten-que { color:var(--cpu2); } #q-ram .ten-que { color:var(--ram2); } #q-gpu .ten-que { color:var(--gpu2); }
+  .ong { position:relative; flex:1; width:24px; min-height:120px; border-radius:12px 12px 0 0;
+         background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.12) 50%,rgba(255,255,255,.05));
+         border:1.5px solid rgba(255,255,255,.16); border-bottom:none; }
+  /* vach chia 25/50/75 */
+  .ong::after { content:""; position:absolute; inset:0; pointer-events:none;
+    background:linear-gradient(to top, transparent calc(25% - 1px), rgba(255,255,255,.14) calc(25% - 1px), rgba(255,255,255,.14) 25%, transparent 25%,
+                                       transparent calc(50% - 1px), rgba(255,255,255,.14) calc(50% - 1px), rgba(255,255,255,.14) 50%, transparent 50%,
+                                       transparent calc(75% - 1px), rgba(255,255,255,.14) calc(75% - 1px), rgba(255,255,255,.14) 75%, transparent 75%); }
+  .muc { position:absolute; left:3px; right:3px; bottom:0; height:0; border-radius:8px 8px 0 0; transition:height .8s ease; }
+  #q-cpu .muc { background:linear-gradient(90deg,#2563eb,#7cb3ff 50%,#2f6fe8); box-shadow:0 0 14px rgba(59,130,246,.55); }
+  #q-ram .muc { background:linear-gradient(90deg,#9333ea,#d4a5ff 50%,#9b3df0); box-shadow:0 0 14px rgba(168,85,247,.55); }
+  #q-gpu .muc { background:linear-gradient(90deg,#059669,#6ee7b7 50%,#0aa676); box-shadow:0 0 14px rgba(16,185,129,.55); }
+  .bau { width:44px; height:44px; border-radius:50%; margin-top:-5px; z-index:1; display:flex; align-items:center;
+         justify-content:center; color:#fff; font-size:12px; font-weight:800; border:2px solid rgba(255,255,255,.2); }
+  #q-cpu .bau { background:radial-gradient(circle at 35% 30%, #7cb3ff, #2563eb 70%); box-shadow:0 0 18px rgba(59,130,246,.6); }
+  #q-ram .bau { background:radial-gradient(circle at 35% 30%, #d4a5ff, #9333ea 70%); box-shadow:0 0 18px rgba(168,85,247,.6); }
+  #q-gpu .bau { background:radial-gradient(circle at 35% 30%, #6ee7b7, #059669 70%); box-shadow:0 0 18px rgba(16,185,129,.6); }
+  .bau.rat-cao { animation:nhay 1s infinite; }
+  @keyframes nhay { 50% { box-shadow:0 0 0 6px rgba(224,70,75,.55); } }
+  .vach { position:absolute; left:-8px; right:-8px; height:0; border-top:2px dashed #fff; opacity:0; transition:opacity .3s; z-index:2; }
+  .vach.hien { opacity:.8; }
+  .so { margin-top:8px; font-size:12px; text-align:center; line-height:1.35; color:#aab3c8; min-height:48px; }
+  .so b { font-size:14px; color:#fff; }
+  .lech { font-size:12px; font-weight:800; text-align:center; min-height:18px; margin-bottom:4px; color:#8f99b0; }
+  .lech.tang { color:#ff8a8a; } .lech.giam { color:#7ef0b5; }
+
+  /* ---- v1.1: menu ⋯, hop thoai, cai dat ---- */
+  .cong-cu { margin-left:auto; display:flex; gap:8px; }
+  .b-phu { background:#fff; color:#3d4558; border-color:#d3d8e2; }
+  .b-chinh { background:#1b2132; color:#fff; }
+  .b-ba-cham { background:#fff; color:#3d4558; border-color:#d3d8e2; min-width:0; padding:6px 10px; letter-spacing:.1em; }
+  .nut { position:relative; }
+  .menu { position:absolute; right:0; top:calc(100% + 6px); z-index:6; background:#fff; border:1px solid var(--vien);
+          border-radius:12px; box-shadow:0 10px 30px rgba(20,30,60,.16); padding:6px; min-width:230px; }
+  .menu button { display:flex; width:100%; text-align:left; background:none; border:none; padding:8px 10px;
+                 font-weight:500; border-radius:8px; color:var(--chu); gap:8px; }
+  .menu button:hover:not(:disabled) { background:#f2f4f8; filter:none; }
+  .menu hr { border:none; border-top:1px solid var(--vien); margin:4px 2px; }
+  .the-tu-bat { font-size:11px; font-weight:700; color:#0f766e; border:1px solid #99e2d4; background:#ecfdf7;
+                border-radius:999px; padding:1px 8px; }
+  .lop-phu { position:fixed; inset:0; background:rgba(15,20,35,.45); z-index:10; display:none; align-items:center;
+             justify-content:center; padding:20px; }
+  .lop-phu.hien { display:flex; }
+  .hop { background:#fff; border-radius:16px; width:min(720px, 100%); max-height:88vh; overflow:auto; padding:22px 24px;
+         box-shadow:0 20px 60px rgba(0,0,0,.3); }
+  .hop h3 { margin:0 0 4px; font-size:18px; }
+  .hop .mo-ta { color:var(--mo); font-size:13px; margin:0 0 14px; }
+  .hop label { display:block; font-size:13px; font-weight:600; margin:12px 0 4px; }
+  .hop input[type=text], .hop textarea, .hop select { width:100%; font:inherit; font-size:14px; padding:8px 10px;
+         border:1px solid #d3d8e2; border-radius:9px; }
+  .hop textarea { font-family:Consolas, monospace; font-size:13px; min-height:90px; }
+  .hop .goi-y-nho { font-size:12px; color:var(--mo); margin-top:4px; }
+  .hop .chan { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
+  .hop pre { background:#10141f; color:#d6deeb; padding:12px 14px; border-radius:10px; font-size:12.5px;
+             max-height:60vh; overflow:auto; white-space:pre-wrap; word-break:break-all; margin:0; }
+  .muc-ds { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:6px 0;
+            border-bottom:1px solid var(--vien); font-size:13px; }
+  .muc-ds code { font-size:12.5px; word-break:break-all; }
+  .trong-lon { padding:22px 22px; line-height:1.6; }
+  .trong-lon b { color:var(--chu); }
+  .ghi-chu-an { font-size:12.5px; color:var(--mo); margin:-4px 0 10px; }
+  .ghi-chu-an a { color:inherit; cursor:pointer; text-decoration:underline; }
+</style>
+</head>
+<body>
+<header>
+  <div class="dau-trang"><h1 id="tieu-de"></h1><span class="gio" id="gio"></span>
+    <div class="cong-cu">
+      <button class="b-phu" id="b-them"></button>
+      <button class="b-phu" id="b-cai-dat"></button>
+    </div></div>
+  <div class="chu-giai" id="chu-giai"></div>
+</header>
+<main>
+  <h2 id="h-chay"></h2>
+  <div id="ghi-an"></div>
+  <div id="dang-chay"></div>
+  <h2 id="h-tat"></h2>
+  <div id="da-tat"></div>
+  <details id="khac-hop">
+    <summary id="h-khac"></summary>
+    <div id="khac"></div>
+  </details>
+</main>
+<div id="tb"></div>
+<div class="lop-phu" id="lop-phu"><div class="hop" id="hop"></div></div>
+<aside id="do">
+  <h3 id="h-suc"></h3>
+  <div class="goi-y" id="goi-y"></div>
+  <div class="ba-que">
+    <div class="que" id="q-cpu"><div class="ten-que">CPU</div><div class="lech"></div>
+      <div class="ong"><div class="vach"></div><div class="muc"></div></div><div class="bau">–</div><div class="so"></div></div>
+    <div class="que" id="q-ram"><div class="ten-que">RAM</div><div class="lech"></div>
+      <div class="ong"><div class="vach"></div><div class="muc"></div></div><div class="bau">–</div><div class="so"></div></div>
+    <div class="que" id="q-gpu"><div class="ten-que">GPU</div><div class="lech"></div>
+      <div class="ong"><div class="vach"></div><div class="muc"></div></div><div class="bau">–</div><div class="so"></div></div>
+  </div>
+</aside>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+/* ---- Ngon ngu: tieng Viet neu trinh duyet la tieng Viet, con lai tieng Anh; doi trong Cai dat ---- */
+let NN = localStorage.getItem("ngon_ngu") || ((navigator.language || "").toLowerCase().startsWith("vi") ? "vi" : "en");
+const t = (vi, en) => NN === "vi" ? vi : en;
+const LOCALE = () => NN === "vi" ? "vi-VN" : "en-US";
+
+let dangBan = false, du = null, may = null, menuMo = null;
+const moXem = new Set();   // khoa cua cac dong dang mo phan "Xem" (giu qua moi lan ve lai)
+
+const so1 = x => { const s = (Math.round(x * 10) / 10).toFixed(1); return NN === "vi" ? s.replace(".", ",") : s; };
+function gb(mb) { return mb >= 1024 ? so1(mb / 1024) + " GB" : Math.round(mb) + " MB"; }
+function gioTu(t0) {
+  if (!t0) return "";
+  const d = new Date(t0 * 1000), nay = new Date();
+  const hh = d.toLocaleTimeString(LOCALE(), {hour:"2-digit", minute:"2-digit"});
+  return d.toDateString() === nay.toDateString() ? hh : hh + " " + d.toLocaleDateString(LOCALE());
+}
+function thongBao(s) { const e = $("#tb"); e.textContent = s; e.classList.add("hien");
+  clearTimeout(thongBao.t); thongBao.t = setTimeout(() => e.classList.remove("hien"), 4500); }
+
+function veKhung() {
+  document.documentElement.lang = NN;
+  document.title = t("Ứng dụng chạy ngầm", "Background apps");
+  $("#tieu-de").textContent = t("Ứng dụng chạy ngầm", "Background apps");
+  $("#b-them").textContent = t("+ Thêm ứng dụng", "+ Add app");
+  $("#b-cai-dat").textContent = t("⚙ Cài đặt", "⚙ Settings");
+  $("#chu-giai").innerHTML = "<span>" + t("Mỗi ứng dụng ghi nó đang dùng bao nhiêu % sức <b>cả máy</b>:", "Each app shows its share of the <b>whole machine</b>:") + "</span>" +
+    ` <span class="nhan n-cpu"><i></i>${t("CPU bộ xử lý", "CPU processor")}</span><span class="nhan n-ram"><i></i>${t("RAM bộ nhớ máy", "RAM memory")}</span>
+     <span class="nhan n-gpu"><i></i>${t("GPU bộ nhớ card", "GPU video memory")}</span><span>· ` +
+    t("viền đậm = nặng nhất · <b>Xem</b> = chi tiết · <b>⋯</b> = khởi động lại, log, đổi tên, tự bật lại",
+      "outlined = heaviest · <b>Details</b> = numbers · <b>⋯</b> = restart, log, rename, auto-restart") + "</span>";
+  $("#h-chay").textContent = t("Đang chạy", "Running");
+  $("#h-tat").textContent = t("Đã tắt — bấm Mở để chạy lại", "Stopped — click Start to run again");
+  $("#h-khac").textContent = t("Phần mềm cài thêm (không phải bạn viết)", "Other installed software (not written by you)");
+  $("#h-suc").textContent = t("Sức máy", "Machine load");
+  if (!moc) $("#goi-y").textContent = t("bấm Đóng/Mở một ứng dụng rồi xem que nào lên xuống", "stop/start an app and watch which gauge moves");
+  if (!du) $("#gio").textContent = t("đang quét…", "scanning…");
+}
+
+/* ---- Phan loai: ung dung chay nang o dau (lay muc hien tai va muc cao nhat tung thay) ---- */
+const NGUONG = { cpu: 2, ram: 1024, vram: 300, gpu: 5 };   // % may · MB · MB · % tai GPU
+const ramTongMb = () => (may?.ram_tong || 16) * 1024, vramTongMb = () => (may?.vram_tong || 8) * 1024;
+function loaiChay(a) {
+  const d = a.dinh || {};
+  const cpu = Math.max(a.cpu_pt || 0, d.cpu || 0), ram = Math.max(a.ram_mb || 0, d.ram || 0);
+  const vram = Math.max(a.vram_mb || 0, d.vram || 0), gpu = Math.max(a.gpu_tai || 0, d.gpu || 0);
+  const ds = [];
+  if (vram >= NGUONG.vram || gpu >= NGUONG.gpu) ds.push({ k: "gpu", diem: Math.max(vram / vramTongMb(), gpu / 100) });
+  if (cpu >= NGUONG.cpu) ds.push({ k: "cpu", diem: cpu / 100 });
+  if (ram >= NGUONG.ram) ds.push({ k: "ram", diem: ram / ramTongMb() });
+  ds.sort((x, y) => y.diem - x.diem);
+  return ds.map(x => x.k);
+}
+/* Dong "CPU 1% · RAM <1% · GPU 5%": % cua CA MAY ma ung dung dang dung. */
+function phanTram(x) {
+  if (x == null) return "…";
+  if (x <= 0) return "0%";
+  if (x < 1) return "&lt;1%";
+  return (x < 10 ? so1(x) : Math.round(x)) + "%";
+}
+function dongPhanTram(a, laDinh) {
+  const d = a.dinh || {}, ramTong = ramTongMb(), vramTong = vramTongMb();
+  const cpu = laDinh ? d.cpu : a.cpu_pt, ram = laDinh ? d.ram : a.ram_mb, vram = laDinh ? d.vram : a.vram_mb, tai = laDinh ? d.gpu : a.gpu_tai;
+  const chinh = loaiChay(a)[0];
+  const o = (k, chu, tieuDe) => `<span class="nhan n-${k}${k === chinh ? " n-chinh" : ""}" title="${tieuDe}"><i></i>${k.toUpperCase()} ${chu}</span>`;
+  return `<span class="ba-so">${laDinh ? `<span class="cao-nhat">${t("lần trước cao nhất:", "last peak:")}</span>` : ""}
+    ${o("cpu", phanTram(cpu), t("phần trăm bộ xử lý của cả máy", "share of the whole CPU"))}
+    ${o("ram", phanTram(ram == null ? null : 100 * ram / ramTong), (ram == null ? "" : gb(ram)) + t(" trên ", " of ") + Math.round(ramTong / 1024) + " GB RAM")}
+    ${o("gpu", phanTram(vram == null ? null : 100 * vram / vramTong) + (tai >= 1 ? t(" · tính ", " · busy ") + phanTram(tai) : ""),
+        (vram == null ? "" : gb(vram)) + t(" bộ nhớ card trên ", " video memory of ") + Math.round(vramTong / 1024) + " GB")}</span>`;
+}
+function thanh(lop, ten, chu, pt, dinh) {
+  return `<div class="chi-so"><div class="nhan-so"><span>${ten}</span><b>${chu}</b></div>
+    <div class="ray ${lop}"><div style="width:${Math.max(0, Math.min(100, pt))}%"></div></div>
+    <div class="dinh">${dinh || "&nbsp;"}</div></div>`;
+}
+function phanXem(a, loai) {
+  const d = a.dinh || {}, cpu = a.cpu_pt, cn = t("cao nhất ", "peak ");
+  const tenLoai = { cpu: t("CPU (bộ xử lý)", "CPU"), ram: t("RAM (bộ nhớ máy)", "RAM"), gpu: t("GPU (card màn hình)", "GPU") };
+  const kl = loai.length
+    ? t("Chạy nặng nhất trên ", "Heaviest on ") + `<b>${tenLoai[loai[0]]}</b>` +
+      (loai.length > 1 ? t(", có dùng thêm ", ", also uses ") + loai.slice(1).map(k => k.toUpperCase()).join(", ") : "") + "."
+    : t("Ứng dụng nhẹ: chưa thấy dùng đáng kể CPU, RAM hay GPU.", "Light app: no significant CPU, RAM or GPU use seen yet.");
+  return `<div class="xem">
+    ${thanh("r-cpu", t("CPU đang dùng", "CPU now"), cpu == null ? t("đang đo…", "measuring…") : so1(cpu) + "%", (cpu || 0) * 4, d.cpu ? cn + so1(d.cpu) + "%" : "")}
+    ${thanh("r-ram", "RAM", gb(a.ram_mb), 100 * a.ram_mb / ramTongMb() * 4, d.ram ? cn + gb(d.ram) : "")}
+    ${thanh("r-gpu", t("Bộ nhớ card (VRAM)", "Video memory (VRAM)"), gb(a.vram_mb || 0), 100 * (a.vram_mb || 0) / vramTongMb(), d.vram ? cn + gb(d.vram) : "")}
+    ${thanh("r-gpu", t("GPU đang tính", "GPU busy"), so1(a.gpu_tai || 0) + "%", a.gpu_tai || 0, d.gpu ? cn + so1(d.gpu) + "%" : "")}
+    <div class="ket-luan">${kl} <span style="color:var(--mo)">${t("(% tính trên cả máy; thanh CPU và RAM phóng to ×4 cho dễ nhìn)", "(% of the whole machine; CPU and RAM bars zoomed ×4)")}</span></div>
+  </div>`;
+}
+
+function nhomTheoTen(ds) {
+  const m = new Map();
+  for (const a of ds) { if (!m.has(a.ten)) m.set(a.ten, []); m.get(a.ten).push(a); }
+  return [...m.entries()].sort((a, b) => a[0].localeCompare(b[0], LOCALE()));
+}
+
+/* menu ⋯ cua 1 dong; i = chi so trong danh sach phang de lay lai du lieu khi bam */
+function menu(a, chay, id) {
+  if (menuMo !== id) return "";
+  const m = [];
+  if (a.co_log) m.push(`<button data-hanh="log">📄 ${t("Xem log", "View log")}</button>`);
+  if (a.thu_muc) m.push(`<button data-hanh="thu-muc">📂 ${t("Mở thư mục", "Open folder")}</button>`);
+  if (chay) m.push(`<button data-hanh="khoi-dong-lai">🔄 ${t("Khởi động lại", "Restart")}</button>`);
+  m.push(`<button data-hanh="tu-bat">${a.tu_bat_lai ? "✅" : "⬜"} ${t("Tự bật lại khi bị sập", "Auto-restart if it crashes")}</button>`);
+  m.push("<hr>");
+  m.push(`<button data-hanh="doi-ten">✏️ ${t("Đổi tên / đánh dấu cẩn thận", "Rename / mark as careful")}</button>`);
+  m.push(`<button data-hanh="an">🙈 ${t("Ẩn khỏi danh sách", "Hide from list")}</button>`);
+  if (!chay) m.push(`<button data-hanh="quen">🗑 ${t("Xoá khỏi mục Đã tắt", "Remove from Stopped")}</button>`);
+  return `<div class="menu">${m.join("")}</div>`;
+}
+const banDo = new Map();   // id dong -> du lieu ung dung
+function theTuBat(a) {
+  return a.tu_bat_lai ? `<span class="the-tu-bat" title="${t("Trang tự chạy lại ứng dụng này nếu nó bị sập", "Restarted automatically if it crashes")}">↻ ${t("tự bật lại", "auto-restart")}${a.so_lan_bat_lai ? " ×" + a.so_lan_bat_lai : ""}</span>` : "";
+}
+const theCanThan = a => a.can_than ? `<span class="the-can-than">${t("cẩn thận", "careful")}</span>` : "";
+
+function dongChay(a, so, tong) {
+  const loai = loaiChay(a), id = "c" + a.khoa;
+  banDo.set(id, {a, chay: true});
+  const phu = [];
+  if (a.script) phu.push(t("chạy ", "runs ") + "<b>" + esc(a.script) + "</b>");
+  if (a.cong.length) phu.push(t("cổng ", "port ") + "<b>" + a.cong.join(", ") + "</b>");
+  phu.push("RAM " + gb(a.ram_mb));
+  if (a.vram_mb) phu.push("VRAM <b>" + gb(a.vram_mb) + "</b>");
+  phu.push(t("từ ", "since ") + gioTu(a.bat_dau));
+  phu.push(a.so_tien_trinh + t(" tiến trình", " processes"));
+  const mo = moXem.has(a.khoa);
+  return `<div class="dong ${loai.length ? "c-" + loai[0] : ""}" data-id="${esc(id)}">
+    <div class="hang">
+      <div><div class="ten"><span class="cham chay"></span>${esc(a.ten)}${tong > 1 ? " (" + so + ")" : ""}
+        ${dongPhanTram(a, false)}${theCanThan(a)}${theTuBat(a)}</div>
+        <div class="thu-muc" title="${esc(a.lenh)}">${esc(a.thu_muc)}</div>
+        <div class="phu">${phu.join(" · ")}</div></div>
+      <div class="nut"><button class="b-xem${mo ? " dang-mo" : ""}" data-hanh="xem">${mo ? t("Ẩn", "Hide") : t("Xem", "Details")}</button>
+        <button class="b-dong" data-hanh="dong">${t("Đóng", "Stop")}</button>
+        <button class="b-mo" disabled>${t("Mở", "Start")}</button>
+        <button class="b-ba-cham" data-hanh="menu" title="${t("Thêm", "More")}">⋯</button>${menu(a, true, id)}</div>
+    </div>
+    ${mo ? phanXem(a, loai) : ""}</div>`;
+}
+
+function dongTat(a) {
+  const loai = loaiChay(a), id = "t" + a.khoa;
+  banDo.set(id, {a, chay: false});
+  const phu = [];
+  if (a.script) phu.push(t("chạy ", "runs ") + esc(a.script));
+  if (a.cong && a.cong.length) phu.push(t("lần trước dùng cổng ", "last used port ") + a.cong.join(", "));
+  phu.push(a.lan_cuoi ? t("thấy lần cuối ", "last seen ") + gioTu(a.lan_cuoi) : t("thêm bằng tay, chưa chạy lần nào", "added manually, never started"));
+  return `<div class="dong da-tat ${loai.length ? "c-" + loai[0] : ""}" data-id="${esc(id)}"><div class="hang">
+    <div><div class="ten"><span class="cham tat"></span>${esc(a.ten)} ${a.dinh && Object.keys(a.dinh).length ? dongPhanTram(a, true) : ""}
+      ${theCanThan(a)}${theTuBat(a)}</div>
+      <div class="thu-muc" title="${esc(a.lenh)}">${esc(a.thu_muc)}</div>
+      <div class="phu">${phu.join(" · ")}</div></div>
+    <div class="nut"><button class="b-dong" disabled>${t("Đóng", "Stop")}</button>
+      <button class="b-mo" data-hanh="mo">${t("Mở", "Start")}</button>
+      <button class="b-ba-cham" data-hanh="menu" title="${t("Thêm", "More")}">⋯</button>${menu(a, false, id)}</div></div></div>`;
+}
+
+function veNhom(ds, ham, laChay) {
+  if (!ds.length) return "";
+  return nhomTheoTen(ds).map(([ten, ds2]) => {
+    ds2.sort((a, b) => (a.thu_muc || "").localeCompare(b.thu_muc || "") || (a.bat_dau||0) - (b.bat_dau||0));
+    // canh bao trung: nhieu ban chay tu CUNG mot thu muc
+    const dem = {};
+    for (const a of ds2) dem[a.thu_muc] = (dem[a.thu_muc] || 0) + 1;
+    const trung = Object.values(dem).filter(n => n > 1);
+    const canh = laChay && trung.length
+      ? `<span class="canh-bao">⚠ ${Math.max(...trung)} ${t("bản chạy cùng lúc từ cùng một thư mục", "copies running from the same folder")}</span>` : "";
+    const dau = ds2.length > 1 ? `<div class="nhom-dau">${esc(ten)} ${canh}</div>` : "";
+    return `<div class="nhom">${dau}${ds2.map((a, i) => ham(a, i + 1, ds2.length)).join("")}</div>`;
+  }).join("");
+}
+
+function trongChay() {
+  return `<div class="nhom"><div class="trong trong-lon">${t(
+    `<b>Chưa thấy ứng dụng nào của bạn đang chạy.</b><br>
+     Trang chỉ liệt kê chương trình chạy bằng Python, Node, .bat, PowerShell… nằm trong <b>ổ D:, E:…</b> hoặc trong
+     <b>thư mục người dùng</b> (trừ AppData). Ứng dụng của bạn nằm chỗ khác? Bấm <b>⚙ Cài đặt</b> để thêm thư mục.<br>
+     Muốn có sẵn nút Mở cho một chương trình chưa chạy? Bấm <b>+ Thêm ứng dụng</b>.`,
+    `<b>None of your apps are running.</b><br>
+     This page lists programs run by Python, Node, .bat, PowerShell… located on <b>drives D:, E:…</b> or inside your
+     <b>user folder</b> (except AppData). Your apps live somewhere else? Click <b>⚙ Settings</b> to add folders.<br>
+     Want a Start button for a program that is not running yet? Click <b>+ Add app</b>.`)}</div></div>`;
+}
+
+function veDanhSach() {
+  if (!du) return;
+  if (location.search.includes("xem=1")) du.dang_chay.forEach(a => moXem.add(a.khoa));   // ?xem=1: mo het phan Xem
+  banDo.clear();
+  const cua = du.dang_chay.filter(a => a.loai === "cua_ban");
+  const khac = du.dang_chay.filter(a => a.loai !== "cua_ban");
+  const tat = du.da_tat.filter(a => a.loai === "cua_ban");
+  $("#dang-chay").innerHTML = veNhom(cua, dongChay, true) || trongChay();
+  if (location.search.includes("menu=1") && !veDanhSach.daMoMenu && banDo.size) {   // ?menu=1: mo san menu dau (chup anh)
+    veDanhSach.daMoMenu = true; menuMo = [...banDo.keys()][0]; return veDanhSach();
+  }
+  $("#da-tat").innerHTML = veNhom(tat, dongTat, false) || `<div class="nhom"><div class="trong">${t("Không có.", "None.")}</div></div>`;
+  $("#khac").innerHTML = (veNhom(khac, dongChay, true) + veNhom(du.da_tat.filter(a => a.loai !== "cua_ban"), dongTat, false)) ||
+    `<div class="nhom"><div class="trong">${t("Không có.", "None.")}</div></div>`;
+  $("#ghi-an").innerHTML = du.so_an ? `<div class="ghi-chu-an">${du.so_an} ${t("ứng dụng đang ẩn", "hidden apps")} — <a data-hanh="cai-dat">${t("xem trong Cài đặt", "manage in Settings")}</a></div>` : "";
+  $("#gio").textContent = cua.length + t(" ứng dụng đang chạy · cập nhật ", " apps running · updated ") + new Date(du.luc * 1000).toLocaleTimeString(LOCALE());
+}
+
+async function tai() {
+  if (dangBan) return;
+  try {
+    du = await (await fetch("/api/ds", {cache:"no-store"})).json();
+  } catch (e) { $("#gio").textContent = t("mất kết nối với trang quản lý — chạy lại chay.bat", "lost connection — run chay.bat again"); return; }
+  if (!dangBan) veDanhSach();
+}
+
+async function goi(duongDan, du_lieu, imLang) {
+  dangBan = true;
+  let k = {};
+  try {
+    const r = await fetch(duongDan, {method:"POST", headers:{"Content-Type":"application/json", "X-Trang":"quan-ly"},
+                                     body: JSON.stringify(du_lieu)});
+    k = await r.json();
+    if (!imLang || !k.ok) thongBao((k.ok ? "✓ " : "✗ ") + ((NN === "vi" ? k.tb : k.tb_en) || k.tb || ""));
+  } catch (e) { thongBao("✗ " + e); }
+  dangBan = false;
+  setTimeout(tai, 600);
+  return k;
+}
+
+/* ---- Hop thoai ---- */
+let hamDongHop = null;
+function moHop(html, sauKhiDong) {
+  $("#hop").innerHTML = html; $("#lop-phu").classList.add("hien"); hamDongHop = sauKhiDong || null;
+  const o = $("#hop").querySelector("input, textarea"); if (o) o.focus();
+}
+function dongHop() { $("#lop-phu").classList.remove("hien"); if (hamDongHop) hamDongHop(); hamDongHop = null; }
+$("#lop-phu").addEventListener("mousedown", e => { if (e.target.id === "lop-phu") dongHop(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { dongHop(); if (menuMo) { menuMo = null; veDanhSach(); } } });
+
+function hopDoiTen(a) {
+  moHop(`<h3>${t("Đổi tên", "Rename")}</h3>
+    <p class="mo-ta">${t("Áp dụng cho mọi ứng dụng chạy từ thư mục", "Applies to every app running from")} <code>${esc(a.thu_muc)}</code></p>
+    <label>${t("Tên hiển thị", "Display name")}</label><input type="text" id="o-ten" value="${esc(a.ten)}" maxlength="60">
+    <label style="font-weight:500"><input type="checkbox" id="o-ct" ${a.can_than ? "checked" : ""}>
+      ${t("Cẩn thận: hỏi kỹ trước khi đóng (bot, máy chủ đang phục vụ người khác…)", "Careful: ask twice before stopping (bots, servers others depend on…)")}</label>
+    <div class="goi-y-nho">${t("Xoá trống tên rồi Lưu = về tên tự động.", "Clear the name and save to go back to the automatic name.")}</div>
+    <div class="chan"><button class="b-phu" data-hanh="dong-hop">${t("Huỷ", "Cancel")}</button>
+      <button class="b-chinh" id="luu-ten">${t("Lưu", "Save")}</button></div>`);
+  $("#luu-ten").onclick = async () => {
+    const k = await goi("/api/dat_ten", {thu_muc: a.thu_muc, ten: $("#o-ten").value, can_than: $("#o-ct").checked});
+    if (k.ok) dongHop();
+  };
+}
+
+function hopThem() {
+  moHop(`<h3>${t("Thêm ứng dụng", "Add an app")}</h3>
+    <p class="mo-ta">${t(
+      "Ứng dụng đang chạy thì trang <b>tự thấy</b>, không cần thêm. Dùng mục này cho chương trình chưa chạy mà bạn muốn có sẵn nút Mở.",
+      "Running apps are <b>found automatically</b>. Use this for a program that is not running yet but should get a Start button.")}</p>
+    <label>${t("Tên hiển thị", "Display name")}</label><input type="text" id="o-ten" placeholder="${t("vd. Bot chat", "e.g. Chat bot")}">
+    <label>${t("Lệnh chạy", "Command")}</label><input type="text" id="o-lenh" placeholder='python "D:\\bots\\chat-bot\\bot.py" --profile 1'>
+    <div class="goi-y-nho">${t("Ví dụ:", "Examples:")} <code>python bot.py</code> · <code>node server.js</code> · <code>cmd /c start.bat</code> · <code>"D:\\tools\\app.exe"</code></div>
+    <label>${t("Thư mục chạy", "Working folder")}</label><input type="text" id="o-cwd" placeholder="D:\\bots\\chat-bot">
+    <div class="goi-y-nho">${t("Bỏ trống nếu lệnh đã có đường dẫn đầy đủ tới file.", "Leave empty if the command contains the full path to the file.")}</div>
+    <div class="chan"><button class="b-phu" data-hanh="dong-hop">${t("Huỷ", "Cancel")}</button>
+      <button class="b-chinh" id="luu-them">${t("Thêm", "Add")}</button></div>`);
+  $("#luu-them").onclick = async () => {
+    const k = await goi("/api/them", {ten: $("#o-ten").value, lenh: $("#o-lenh").value, cwd: $("#o-cwd").value});
+    if (k.ok) dongHop();
+  };
+}
+
+function hopLog(a) {
+  let hen = null;
+  const nap = async () => {
+    try {
+      const k = await (await fetch("/api/log?khoa=" + encodeURIComponent(a.khoa), {cache:"no-store"})).json();
+      const pre = $("#hop pre"); if (!pre) return;
+      const cuoiCung = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 20;
+      pre.textContent = k.log || t("(chưa có gì)", "(empty)");
+      if (cuoiCung) pre.scrollTop = pre.scrollHeight;
+    } catch (e) {}
+  };
+  moHop(`<h3>${t("Log", "Log")} · ${esc(a.ten)}</h3>
+    <p class="mo-ta">${t("80 dòng cuối, tự cập nhật. Chỉ có log khi ứng dụng được mở từ trang này.", "Last 80 lines, live. Logs exist only for apps started from this page.")}</p>
+    <pre>…</pre>
+    <div class="chan"><button class="b-chinh" data-hanh="dong-hop">${t("Đóng", "Close")}</button></div>`, () => clearInterval(hen));
+  nap(); hen = setInterval(nap, 2000);
+}
+
+async function hopCaiDat() {
+  const c = await (await fetch("/api/cau_hinh", {cache:"no-store"})).json();
+  const an = c.an.map(x => `<div class="muc-ds"><code>${esc(x)}</code><button class="b-phu" data-hien="${esc(x)}">${t("Hiện lại", "Unhide")}</button></div>`).join("")
+    || `<div class="goi-y-nho">${t("Không có.", "None.")}</div>`;
+  const ten = c.ten_ung_dung.map(x => `<div class="muc-ds"><span><b>${esc(x.ten)}</b>${x.can_than ? " · " + t("cẩn thận", "careful") : ""}<br><code>${esc(x.thu_muc)}</code></span>
+      <button class="b-phu" data-bo-ten="${esc(x.thu_muc)}">${t("Bỏ", "Remove")}</button></div>`).join("")
+    || `<div class="goi-y-nho">${t("Chưa đặt tên riêng nào.", "No custom names yet.")}</div>`;
+  moHop(`<h3>${t("Cài đặt", "Settings")}</h3>
+    <p class="mo-ta">${t("Lưu trong", "Saved in")} <code>cau_hinh.json</code> ${t("cạnh chương trình", "next to the program")} · v${esc(c.phien_ban)} · ${t("cổng", "port")} ${c.cong}</p>
+    <label>${t("Ngôn ngữ", "Language")}</label>
+    <select id="o-nn"><option value="vi"${NN === "vi" ? " selected" : ""}>Tiếng Việt</option><option value="en"${NN === "en" ? " selected" : ""}>English</option></select>
+    <label>${t("Thư mục chứa ứng dụng của bạn (mỗi dòng một thư mục)", "Folders that hold your apps (one per line)")}</label>
+    <textarea id="o-goc" placeholder="${esc(c.mac_dinh.join("\n"))}">${esc(c.thu_muc_goc.join("\n"))}</textarea>
+    <div class="goi-y-nho">${t("Bỏ trống = mặc định:", "Empty = default:")} ${c.mac_dinh.map(esc).join(" · ")}</div>
+    <div class="chan" style="margin-top:8px"><button class="b-chinh" id="luu-goc">${t("Lưu thư mục", "Save folders")}</button></div>
+    <label>${t("Tên riêng đã đặt", "Custom names")}</label>${ten}
+    <label>${t("Ứng dụng đang ẩn", "Hidden apps")}</label>${an}
+    <div class="goi-y-nho" style="margin-top:14px">${t(
+      "Trang tự tắt sau " + Math.round(c.tu_tat_sau_giay / 60) + " phút không ai mở (trừ khi có ứng dụng bật “tự bật lại”). Bấm chay.bat để mở lại.",
+      "The page exits after " + Math.round(c.tu_tat_sau_giay / 60) + " idle minutes (unless an app has auto-restart on). Run chay.bat to open it again.")}</div>
+    <div class="chan"><button class="b-phu" data-hanh="dong-hop">${t("Đóng", "Close")}</button></div>`);
+  $("#o-nn").onchange = e => { NN = e.target.value; localStorage.setItem("ngon_ngu", NN); veKhung(); veDanhSach(); veMay(); hopCaiDat(); };
+  $("#luu-goc").onclick = () => goi("/api/thu_muc_goc", {ds: $("#o-goc").value.split("\n")});
+  $("#hop").querySelectorAll("[data-hien]").forEach(b => b.onclick = async () => { await goi("/api/an", {thu_muc: b.dataset.hien, an: false}); hopCaiDat(); });
+  $("#hop").querySelectorAll("[data-bo-ten]").forEach(b => b.onclick = async () => { await goi("/api/dat_ten", {thu_muc: b.dataset.boTen, ten: ""}); hopCaiDat(); });
+}
+
+/* ---- 3 que nhiet ke: doc /api/may moi giay ---- */
+let moc = null, mocLuc = 0;
+function datQue(id, pt, chu, lech, ptMoc) {
+  const q = $(id), m = q.querySelector(".muc"), b = q.querySelector(".bau"), v = q.querySelector(".vach");
+  const muc = pt == null ? 0 : Math.max(0, Math.min(100, pt));
+  m.style.height = muc + "%";
+  b.className = "bau" + (muc >= 90 ? " rat-cao" : "");
+  b.textContent = pt == null ? "–" : Math.round(muc) + "%";
+  q.querySelector(".so").innerHTML = chu;
+  const l = q.querySelector(".lech");
+  if (lech) { l.textContent = lech.chu; l.className = "lech " + lech.huong; } else { l.textContent = ""; l.className = "lech"; }
+  if (ptMoc != null) { v.style.bottom = Math.max(0, Math.min(100, ptMoc)) + "%"; v.classList.add("hien"); }
+  else v.classList.remove("hien");
+}
+function lechChu(d, donVi, nguong) {
+  if (Math.abs(d) < nguong) return { chu: t("≈ như cũ", "≈ same"), huong: "" };
+  return { chu: (d > 0 ? "▲ +" : "▼ −") + so1(Math.abs(d)) + donVi, huong: d > 0 ? "tang" : "giam" };
+}
+function veMay() {
+  if (!may) return;
+  const conMoc = moc && Date.now() - mocLuc < 120000;
+  if (moc && !conMoc) { moc = null; $("#goi-y").textContent = t("bấm Đóng/Mở một ứng dụng rồi xem que nào lên xuống", "stop/start an app and watch which gauge moves"); }
+  datQue("#q-cpu", may.cpu, may.cpu == null ? "" : `<b>${Math.round(may.cpu)}%</b><br>${t("bộ xử lý", "processor")}`,
+         conMoc && may.cpu != null && moc.cpu != null ? lechChu(may.cpu - moc.cpu, "%", 3) : null, conMoc ? moc.cpu : null);
+  const ramPt = 100 * may.ram_dung / may.ram_tong;
+  datQue("#q-ram", ramPt, `<b>${so1(may.ram_dung)}</b> / ${Math.round(may.ram_tong)} GB<br>${t("bộ nhớ máy", "memory")}`,
+         conMoc ? lechChu(may.ram_dung - moc.ram_dung, " GB", 0.2) : null, conMoc ? 100 * moc.ram_dung / may.ram_tong : null);
+  if (may.vram_tong) {
+    const gPt = 100 * may.vram_dung / may.vram_tong;
+    datQue("#q-gpu", gPt, `<b>${so1(may.vram_dung)}</b> / ${Math.round(may.vram_tong)} GB<br>${t("tải", "load")} ${may.gpu_tai ?? "?"}%`,
+           conMoc && moc.vram_dung != null ? lechChu(may.vram_dung - moc.vram_dung, " GB", 0.2) : null,
+           conMoc && moc.vram_dung != null ? 100 * moc.vram_dung / may.vram_tong : null);
+  } else datQue("#q-gpu", null, t("không đọc được card", "no GPU data"), null, null);
+}
+async function taiMay() {
+  try { may = await (await fetch("/api/may", {cache:"no-store"})).json(); veMay(); } catch (e) {}
+}
+function ghiMoc(viec) {
+  if (!may) return;
+  moc = { cpu: may.cpu, ram_dung: may.ram_dung, vram_dung: may.vram_dung }; mocLuc = Date.now();
+  $("#goi-y").textContent = t("vạch đứt = mức trước khi ", "dashed line = level before ") + viec;
+}
+
+/* ---- Bam nut ---- */
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-hanh]");
+  if (!b || b.disabled) { if (menuMo && !e.target.closest(".menu")) { menuMo = null; veDanhSach(); } return; }
+  const h = b.dataset.hanh;
+  if (h === "dong-hop") return dongHop();
+  if (h === "cai-dat") return hopCaiDat();
+  const dong = b.closest("[data-id]");
+  const muc = dong && banDo.get(dong.dataset.id);
+  if (!muc) return;
+  const a = muc.a;
+  if (h !== "menu") menuMo = null;
+  if (h === "menu") { menuMo = menuMo === dong.dataset.id ? null : dong.dataset.id; return veDanhSach(); }
+  if (h === "xem") { moXem.has(a.khoa) ? moXem.delete(a.khoa) : moXem.add(a.khoa); return veDanhSach(); }
+  if (h === "dong") {
+    let hoi = t(`Đóng ${a.ten}?\n${a.thu_muc}`, `Stop ${a.ten}?\n${a.thu_muc}`);
+    if (a.can_than) hoi += t("\n\n⚠ Bạn đã đánh dấu ứng dụng này là CẨN THẬN. Chỉ đóng khi chắc chắn.", "\n\n⚠ You marked this app as CAREFUL. Stop it only if you are sure.");
+    if (confirm(hoi)) { ghiMoc(t("đóng ", "stopping ") + a.ten); b.disabled = true; b.textContent = "…"; goi("/api/dong", {pid: a.pid}); }
+  } else if (h === "mo") {
+    ghiMoc(t("mở ", "starting ") + a.ten); b.disabled = true; b.textContent = "…"; goi("/api/mo", {khoa: a.khoa});
+  } else if (h === "khoi-dong-lai") {
+    if (!a.can_than || confirm(t(`Khởi động lại ${a.ten}?`, `Restart ${a.ten}?`))) { veDanhSach(); thongBao("…"); goi("/api/khoi_dong_lai", {pid: a.pid}); }
+  } else if (h === "log") { veDanhSach(); hopLog(a); }
+  else if (h === "thu-muc") { veDanhSach(); goi("/api/mo_thu_muc", {thu_muc: a.thu_muc}, true); }
+  else if (h === "tu-bat") { goi("/api/tu_bat_lai", {khoa: a.khoa, bat: !a.tu_bat_lai}); veDanhSach(); }
+  else if (h === "doi-ten") { veDanhSach(); hopDoiTen(a); }
+  else if (h === "an") {
+    if (confirm(t(`Ẩn mọi ứng dụng chạy từ\n${a.thu_muc}\n\nHiện lại trong ⚙ Cài đặt.`, `Hide every app running from\n${a.thu_muc}\n\nUnhide it in ⚙ Settings.`)))
+      goi("/api/an", {thu_muc: a.thu_muc, an: true});
+    else veDanhSach();
+  } else if (h === "quen") {
+    if (confirm(t("Bỏ mục này khỏi danh sách đã tắt?", "Remove this entry from the Stopped list?"))) goi("/api/quen", {khoa: a.khoa}); else veDanhSach();
+  }
+});
+$("#b-them").onclick = hopThem;
+$("#b-cai-dat").onclick = hopCaiDat;
+
+veKhung();
+/* mo thang hop thoai bang dia chi: #cai-dat, #them (dung duoc lam dau trang) */
+if (location.hash === "#cai-dat") hopCaiDat(); else if (location.hash === "#them") hopThem();
+if (location.search.includes("ngon_ngu=")) { NN = new URLSearchParams(location.search).get("ngon_ngu") === "vi" ? "vi" : "en"; veKhung(); }
+tai();
+setInterval(tai, 4000);
+taiMay();
+setInterval(taiMay, 1000);
+</script>
+</body>
+</html>

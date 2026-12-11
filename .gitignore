@@ -1,0 +1,13 @@
+# du lieu rieng cua may ban - KHONG dua len git
+da_thay.json
+da_thay.json.tmp
+cau_hinh.json
+__pycache__/
+*.pyc
+cau_hinh.json.tmp
+log/
+# ban build .exe
+.venv-build/
+build/
+dist/
+*.spec
